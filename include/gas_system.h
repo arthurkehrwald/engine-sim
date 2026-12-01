@@ -10,9 +10,12 @@
 class GasSystem {
     public:
         struct Mix {
-            double p_fuel = 0.0;
-            double p_inert = 1.0;
-            double p_o2 = 0.0;
+            Mix(double fuel = 0.0, double inert = 1.0, double o2 = 0.0)
+                : p_fuel(fuel), p_inert(inert), p_o2(o2) { /* void */ }
+
+            double p_fuel;
+            double p_inert;
+            double p_o2;
         };
 
         struct State {
