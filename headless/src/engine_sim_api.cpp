@@ -46,6 +46,7 @@ struct es_handle {
     // Inputs written by the caller, consumed by the simulation thread.
     std::atomic<double> targetThrottle{0.0};
     std::atomic<double> targetClutch{1.0};
+    std::atomic<double> brake{0.0};
     std::atomic<int> starter{0};
     std::atomic<int> ignition{0};
     std::atomic<int> pendingGear{INT_MIN};
@@ -61,6 +62,7 @@ struct es_handle {
     std::atomic<double> rpm{0.0};
     std::atomic<double> vehicleSpeed{0.0};
     std::atomic<double> appliedThrottle{0.0};
+    std::atomic<double> appliedBrake{0.0};
     std::atomic<int> gear{-1};
     std::atomic<double> usPerStep{0.0};
     std::atomic<double> physicsLoad{0.0};
@@ -83,6 +85,7 @@ void es_default_config(es_config *cfg) {
     cfg->frame_rate = 0.0;
     cfg->throttle_smoothing = -1.0;
     cfg->clutch_smoothing = -1.0;
+    cfg->max_brake_deceleration = 0.0;
 }
 
 const char *es_last_error(void) {
@@ -97,6 +100,7 @@ es_handle *es_create(const char *script_path, const char *es_dir, const es_confi
     if (cfg.frame_rate <= 0) cfg.frame_rate = 240.0;
     if (cfg.throttle_smoothing < 0) cfg.throttle_smoothing = 0.01;
     if (cfg.clutch_smoothing < 0) cfg.clutch_smoothing = 0.001;
+    if (cfg.max_brake_deceleration <= 0) cfg.max_brake_deceleration = 9.81;
 
     // The compiler's output is a process-wide singleton; clear stale results.
     *es_script::Compiler::output() = es_script::Compiler::Output();
@@ -183,6 +187,10 @@ static void applyControls(es_handle *h, double dt) {
     const double cs = dt / (dt + h->cfg.clutch_smoothing);
     h->clutch += (h->targetClutch.load() - h->clutch) * cs;
     h->transmission->setClutchPressure(h->clutch);
+
+    const double brake = h->brake.load();
+    h->vehicle->setBrakeForce(brake * h->cfg.max_brake_deceleration * h->vehicle->getMass());
+    h->appliedBrake = brake;
 
     h->sim->m_starterMotor.m_enabled = h->starter.load() != 0;
     h->engine->getIgnitionModule()->m_enabled = h->ignition.load() != 0;
@@ -277,6 +285,7 @@ int es_audio_available(es_handle *h) {
 
 void es_set_throttle(es_handle *h, double v) { h->targetThrottle = std::clamp(v, 0.0, 1.0); }
 void es_set_clutch(es_handle *h, double v) { h->targetClutch = std::clamp(v, 0.0, 1.0); }
+void es_set_brake(es_handle *h, double v) { h->brake = std::clamp(v, 0.0, 1.0); }
 void es_set_starter(es_handle *h, int enabled) { h->starter = enabled; }
 void es_set_ignition(es_handle *h, int enabled) { h->ignition = enabled; }
 void es_set_gear(es_handle *h, int gear) {
@@ -295,6 +304,7 @@ void es_get_stats(es_handle *h, es_stats *out) {
     out->rpm = h->rpm;
     out->vehicle_speed = h->vehicleSpeed;
     out->throttle = h->appliedThrottle;
+    out->brake = h->appliedBrake;
     out->gear = h->gear;
     out->simulation_frequency = h->sim->getSimulationFrequency();
     out->physics_us_per_step = h->usPerStep;

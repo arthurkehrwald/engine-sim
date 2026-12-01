@@ -57,12 +57,17 @@ typedef struct es_config {
      * inputs to avoid clicks from abrupt changes. Negative = default. */
     double throttle_smoothing;
     double clutch_smoothing;
+
+    /* Deceleration (m/s^2) at full brake (es_set_brake(h, 1)).
+     * 0 = default (9.81, i.e. 1 g). */
+    double max_brake_deceleration;
 } es_config;
 
 typedef struct es_stats {
     double rpm;
     double vehicle_speed;           /* m/s */
     double throttle;                /* smoothed value actually applied */
+    double brake;                   /* 0..1 as applied */
     int    gear;                    /* -1 = neutral */
     int    simulation_frequency;
     double physics_us_per_step;     /* average CPU time per physics step */
@@ -101,6 +106,7 @@ int es_audio_available(es_handle *h);
 /* Controls (thread-safe, take effect on the next simulation batch). */
 void es_set_throttle(es_handle *h, double value);      /* 0..1 */
 void es_set_clutch(es_handle *h, double pressure);     /* 0 = disengaged .. 1 = engaged */
+void es_set_brake(es_handle *h, double value);         /* 0..1, see max_brake_deceleration */
 void es_set_starter(es_handle *h, int enabled);
 void es_set_ignition(es_handle *h, int enabled);
 void es_set_gear(es_handle *h, int gear);              /* -1 = neutral, 0 = first .. */

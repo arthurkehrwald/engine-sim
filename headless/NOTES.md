@@ -282,17 +282,18 @@ with sim, AudioOutput(sim):            # starts sim thread + audio output; both 
 
 | Member | Meaning |
 |---|---|
-| `EngineSim(script, es_dir=None, preset=..., simulation_frequency=, frequency_scale=, fluid_steps=, max_impulse_samples=, target_latency=, frame_rate=)` | Load a complete `.mr` script (one that calls `main()`). |
+| `EngineSim(script, es_dir=None, preset=..., simulation_frequency=, frequency_scale=, fluid_steps=, max_impulse_samples=, target_latency=, frame_rate=, max_brake_deceleration=)` | Load a complete `.mr` script (one that calls `main()`). |
 | `EngineSim.from_engine(engine_file, **kw)` | Load an engine file that defines `public node main` (all files in `assets/engines/...`). |
 | `start()` / `stop()` / `close()`, or `with sim:` | Background simulation thread. |
 | `update(dt)` | Manual stepping instead of `start()`. Don't mix the two. |
 | `throttle` | 0..1 |
+| `brake` | 0..1. Full brake decelerates at `max_brake_deceleration` (constructor argument, m/s², default 9.81 = 1 g). |
 | `clutch` | 1 = engaged (pedal up), 0 = disengaged |
 | `gear` | -1 = neutral, 0 = 1st … `gear_count - 1` |
 | `starter`, `ignition` | Booleans |
 | `set_dyno(enabled, rpm)` | Hold the engine at a fixed rpm (testing) |
 | `set_volume(v)` | Synthesizer output gain (default 1.0) |
-| `rpm`, `stats()` | `stats()` returns rpm, vehicle_speed (m/s), throttle, gear, simulation_frequency, physics_us_per_step, physics_load, synth_latency, underrun_samples, samples_read |
+| `rpm`, `stats()` | `stats()` returns rpm, vehicle_speed (m/s), throttle, brake, gear, simulation_frequency, physics_us_per_step, physics_load, synth_latency, underrun_samples, samples_read |
 | `name`, `redline_rpm`, `cylinder_count`, `gear_count` | Engine info |
 | `read_audio_into(buf)`, `read_audio(n)`, `audio_available()` | Pull mono int16 samples at 44.1 kHz yourself |
 
@@ -337,7 +338,8 @@ won't stall the audio. Avoid keeping all four cores busy with other work.
 - Reads the wheel from hidraw. The report layout is the one found
   experimentally in `t80_test.py`.
 - Controls: D-pad up = start/stop, buttons 5/4 = shift up/down, throttle
-  pedal = throttle. Steering and brake are read but not used.
+  pedal = throttle, brake pedal = brake (`--brake-decel` sets full-pedal
+  deceleration). Steering is read but not used.
 - Uses an automatic clutch, because the T80 has no clutch pedal.
 
 Options:
@@ -359,9 +361,17 @@ Options:
 - **The Merlin V12 never started in the benchmark's cranking routine.** Its
   load figures are still valid, because they come from cranking. It probably
   needs a longer or different start sequence.
-- **There are no wheel brakes in the simulation.** The vehicle slows only from
-  drag and engine braking. The brake pedal has nothing to drive unless you add
-  a brake model.
+- **Braking is a simple force model.** It was added in the headless work: see
+  `Vehicle::setBrakeForce` and `VehicleDragConstraint`. The brake is a force
+  that only opposes motion, so it stops the car and holds it at 0 km/h, but
+  never pushes it backward. There is no tire grip, wheel lock-up or ABS,
+  because the simulation has no wheels. The whole car is one rotating mass.
+  Tested on the GM LS from 49 km/h: full brake stops in 1.37 s (≈ 1 g), half
+  brake in 2.72 s (≈ 0.5 g), and the car holds at exactly 0 km/h with no
+  judder.
+- **Braking in gear with the clutch engaged stalls the engine.** That is
+  realistic. The automatic clutch in `t80_demo.py` prevents it: tested braking
+  from 210 km/h in 5th, the engine settles at about 970 rpm.
 - **Stalling.** In gear with the clutch engaged, the engine stalls when the
   car is slow. You need clutch logic: a real pedal, or the automatic clutch in
   `t80_demo.py`. Its parameters (`idle_rpm`, engage curve, 150 ms shift
@@ -379,6 +389,12 @@ Options:
 
 ### Performance / real-time
 
+- **Driving in gear costs more than the benchmark shows.** The benchmark
+  revs the engine in neutral. In the T80 demo's scripted drive (Ferrari F136,
+  balanced preset), the physics load reached 69–80% while accelerating in gear,
+  versus a 70% average in the benchmark. Still no dropouts, but it is at the
+  edge of the recommended budget. Consider `fast` or per-engine tuning for
+  V8s.
 - **Physics load is the number to watch, not total CPU.** Stay at about 75%
   or less. The fixed preset numbers were measured with nothing else running.
   Heavy work on other cores, or a hot, throttled Pi, reduces the headroom.

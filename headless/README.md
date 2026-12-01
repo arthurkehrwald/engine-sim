@@ -48,6 +48,7 @@ with sim, AudioOutput(sim):           # sim thread + audio output thread
     sim.throttle = 0.6                # 0..1, from your pedal
     sim.gear = 0                      # -1 = neutral, 0 = 1st ...
     sim.clutch = 1.0                  # 1 = engaged, 0 = pedal down
+    sim.brake = 0.3                   # 0..1, full = 1 g (max_brake_deceleration=)
     print(sim.stats())                # rpm, vehicle_speed, physics_load, ...
 ```
 

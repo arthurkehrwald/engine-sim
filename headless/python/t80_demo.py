@@ -10,11 +10,11 @@ Controls:
     button 5       shift up   (neutral -> 1st -> ... )
     button 4       shift down (... -> 1st -> neutral)
     throttle       throttle
+    brake          brake (full pedal = 1 g, see --brake-decel)
 
 The T80 has no clutch pedal, so the demo uses an automatic clutch: it opens
-when the engine drops toward idle (so you can stop without stalling and launch
-by pressing the throttle) and briefly during gear changes. The simulation has
-no wheel brakes, so the brake pedal is not used.
+when the engine drops toward idle (so you can brake to a stop in gear without
+stalling and launch by pressing the throttle) and briefly during gear changes.
 
 Input is read from the wheel's hidraw node (see t80_test.py for the report
 layout), which is root-only by default:
@@ -87,13 +87,16 @@ def main():
     ap.add_argument("--downshift", type=int, default=4, help="button number for shift down")
     ap.add_argument("--audio", default="auto", help="auto | sounddevice | pw-play | aplay")
     ap.add_argument("--audio-device", help="output device (pw-play target / aplay -D / sounddevice name)")
+    ap.add_argument("--brake-decel", type=float, default=9.81,
+                    help="deceleration at full brake in m/s^2 (default 9.81 = 1 g)")
     ap.add_argument("--simulate", action="store_true", help="scripted throttle instead of hardware")
     ap.add_argument("--seconds", type=float, default=0, help="exit after N seconds (0 = run forever)")
     args = ap.parse_args()
 
     wheel = None if args.simulate else T80(args.device or find_node())
 
-    sim = EngineSim.from_engine(args.engine, preset=args.preset)
+    sim = EngineSim.from_engine(args.engine, preset=args.preset,
+                                max_brake_deceleration=args.brake_decel)
     idle_rpm = 900.0
     print(f"{sim.name}: {sim.cylinder_count} cyl, redline {sim.redline_rpm:.0f} rpm, "
           f"{sim.gear_count} gears, physics {sim.stats()['simulation_frequency']} Hz")
@@ -121,6 +124,7 @@ def main():
                 if wheel:
                     wheel.poll()
                     throttle = wheel.throttle
+                    sim.brake = wheel.brake
                     for code in wheel.pressed:
                         if code == args.upshift and sim.gear < sim.gear_count - 1:
                             sim.gear += 1
@@ -135,11 +139,13 @@ def main():
                         else:
                             crank_start = start_engine(now)
                 else:
-                    # Scripted drive: launch in 1st, shift up through the gears.
-                    throttle = 0.0 if t < 3 else 0.5 + 0.5 * math.sin(t * 0.7) ** 2
+                    # Scripted drive: launch in 1st, shift up through the gears,
+                    # then brake to a stop from t = 16 s.
+                    throttle = 0.0 if t < 3 or t > 16 else 0.5 + 0.5 * math.sin(t * 0.7) ** 2
+                    sim.brake = 0.7 if t > 16 else 0.0
                     if t > 3 and sim.gear == -1:
                         sim.gear = 0
-                    if (sim.gear >= 0 and sim.rpm > 0.85 * sim.redline_rpm
+                    if (t < 16 and sim.gear >= 0 and sim.rpm > 0.85 * sim.redline_rpm
                             and sim.gear < sim.gear_count - 1 and now > shift_until + 0.5):
                         sim.gear += 1
                         shift_until = now + 0.15
@@ -160,7 +166,7 @@ def main():
 
                 if now - last_print > 0.5:
                     s = sim.stats()
-                    print(f"\rthr {throttle:4.2f}  rpm {s['rpm']:6.0f}  gear {s['gear'] + 1 if s['gear'] >= 0 else 'N'}  "
+                    print(f"\rthr {throttle:4.2f}  brk {s['brake']:4.2f}  rpm {s['rpm']:6.0f}  gear {s['gear'] + 1 if s['gear'] >= 0 else 'N'}  "
                           f"{s['vehicle_speed'] * 3.6:5.1f} km/h  physics {100 * s['physics_load']:3.0f}%  "
                           f"dropouts {s['underrun_samples']}", end="", flush=True)
                     last_print = now

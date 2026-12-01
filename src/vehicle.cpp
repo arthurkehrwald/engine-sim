@@ -11,6 +11,7 @@ Vehicle::Vehicle() {
     m_tireRadius = 0;
     m_travelledDistance = 0;
     m_rollingResistance = 0;
+    m_brakeForce = 0;
 }
 
 Vehicle::~Vehicle() {

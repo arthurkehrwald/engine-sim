@@ -46,6 +46,7 @@ class _Config(ctypes.Structure):
         ("frame_rate", ctypes.c_double),
         ("throttle_smoothing", ctypes.c_double),
         ("clutch_smoothing", ctypes.c_double),
+        ("max_brake_deceleration", ctypes.c_double),
     ]
 
 
@@ -54,6 +55,7 @@ class _Stats(ctypes.Structure):
         ("rpm", ctypes.c_double),
         ("vehicle_speed", ctypes.c_double),
         ("throttle", ctypes.c_double),
+        ("brake", ctypes.c_double),
         ("gear", ctypes.c_int),
         ("simulation_frequency", ctypes.c_int),
         ("physics_us_per_step", ctypes.c_double),
@@ -99,6 +101,7 @@ def _load():
         "es_audio_available": (ctypes.c_int, [H]),
         "es_set_throttle": (None, [H, ctypes.c_double]),
         "es_set_clutch": (None, [H, ctypes.c_double]),
+        "es_set_brake": (None, [H, ctypes.c_double]),
         "es_set_starter": (None, [H, ctypes.c_int]),
         "es_set_ignition": (None, [H, ctypes.c_int]),
         "es_set_gear": (None, [H, ctypes.c_int]),
@@ -131,7 +134,8 @@ class EngineSim:
                  simulation_frequency: int = 0, frequency_scale: float = 0.0,
                  fluid_steps: int = 0, max_impulse_samples: int = 0,
                  target_latency: float = 0.0, frame_rate: float = 0.0,
-                 throttle_smoothing: float = -1.0, clutch_smoothing: float = -1.0):
+                 throttle_smoothing: float = -1.0, clutch_smoothing: float = -1.0,
+                 max_brake_deceleration: float = 0.0):
         lib = _load()
         opts = dict(PRESETS[preset]) if preset else {}
         explicit = dict(simulation_frequency=simulation_frequency, frequency_scale=frequency_scale,
@@ -151,6 +155,7 @@ class EngineSim:
         cfg.frame_rate = float(opts.get("frame_rate", 0.0))
         cfg.throttle_smoothing = throttle_smoothing
         cfg.clutch_smoothing = clutch_smoothing
+        cfg.max_brake_deceleration = float(max_brake_deceleration)  # m/s^2 at full brake, 0 = 1 g
 
         es_dir = Path(es_dir) if es_dir else REPO_ROOT / "es"
         self._h = lib.es_create(str(Path(script).resolve()).encode(), str(es_dir.resolve()).encode(),
@@ -161,6 +166,7 @@ class EngineSim:
         self._started = False
         self._throttle = 0.0
         self._clutch = 1.0
+        self._brake = 0.0
         self._starter = False
         self._ignition = False
         self._gear = -1
@@ -250,6 +256,16 @@ class EngineSim:
     def clutch(self, v: float):
         self._clutch = min(max(float(v), 0.0), 1.0)
         self._lib.es_set_clutch(self._h, self._clutch)
+
+    @property
+    def brake(self) -> float:
+        """0..1; full brake decelerates at max_brake_deceleration (default 1 g)."""
+        return self._brake
+
+    @brake.setter
+    def brake(self, v: float):
+        self._brake = min(max(float(v), 0.0), 1.0)
+        self._lib.es_set_brake(self._h, self._brake)
 
     @property
     def starter(self) -> bool:

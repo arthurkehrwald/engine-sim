@@ -32,6 +32,11 @@ class Vehicle {
         inline void resetTravelledDistance() { m_travelledDistance = 0; }
         double linearForceToVirtualTorque(double force) const;
 
+        // Total braking force at the tires (N). Applied by VehicleDragConstraint,
+        // which only ever opposes motion, so braking can stop but never reverse.
+        inline void setBrakeForce(double force) { m_brakeForce = force; }
+        inline double getBrakeForce() const { return m_brakeForce; }
+
     protected:
         atg_scs::RigidBody *m_rotatingMass;
 
@@ -42,6 +47,7 @@ class Vehicle {
         double m_tireRadius;
         double m_travelledDistance;
         double m_rollingResistance;
+        double m_brakeForce;
 };
 
 #endif /* ATG_ENGINE_SIM_VEHICLE_H */
