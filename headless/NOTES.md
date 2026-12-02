@@ -285,7 +285,8 @@ with sim, AudioOutput(sim):            # starts sim thread + audio output; both 
 | `EngineSim(script, es_dir=None, preset=..., simulation_frequency=, frequency_scale=, fluid_steps=, max_impulse_samples=, target_latency=, frame_rate=, max_brake_deceleration=)` | Load a complete `.mr` script (one that calls `main()`). |
 | `EngineSim.from_engine(engine_file, **kw)` | Load an engine file that defines `public node main` (all files in `assets/engines/...`). |
 | `start()` / `stop()` / `close()`, or `with sim:` | Background simulation thread. |
-| `update(dt)` | Manual stepping instead of `start()`. Don't mix the two. |
+| `update(dt)` | Manual stepping instead of `start()`. Don't mix the two. Simulated time follows audio consumption (see section 6). |
+| `simulate(seconds)` | Offline stepping: exactly `seconds` of simulated time, as fast as possible, audio discarded. For tests and tuning. |
 | `throttle` | 0..1 |
 | `brake` | 0..1. Full brake decelerates at `max_brake_deceleration` (constructor argument, m/s², default 9.81 = 1 g). |
 | `clutch` | 1 = engaged (pedal up), 0 = disengaged |
@@ -388,6 +389,19 @@ Options:
   original compiler code does this). Look there when a script fails to load.
 
 ### Performance / real-time
+
+- **Simulated time is slaved to audio consumption.** `Simulator::startFrame`
+  (original code) runs up to 10% more or fewer physics steps per frame to keep
+  the synthesizer input at `target_latency`. This is deliberate: the audio
+  device is the master clock. Consequences:
+  - If nobody reads audio, the latency stays above target and the physics
+    **stops advancing** (the car freezes). An app must keep calling
+    `read_audio_into` even while its audio output is down.
+  - `update(dt)` does not simulate exactly `dt`. Use `simulate(seconds)` for
+    deterministic offline runs. It switches the latency control off and
+    discards the audio.
+  - The synthesizer input is a 1 s ring buffer that silently wraps when full,
+    so never step faster than real time without draining audio.
 
 - **Driving in gear costs more than the benchmark shows.** The benchmark
   revs the engine in neutral. In the T80 demo's scripted drive (Ferrari F136,

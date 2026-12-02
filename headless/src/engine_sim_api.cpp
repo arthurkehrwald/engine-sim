@@ -270,6 +270,36 @@ void es_update(es_handle *h, double dt) {
     runFrame(h, std::clamp(dt, 1e-4, 0.05));
 }
 
+void es_simulate(es_handle *h, double seconds) {
+    const double timestep = h->sim->getTimestep();
+    const double frame = 1.0 / h->cfg.frame_rate;
+    std::vector<int16_t> discard(4096);
+
+    h->sim->setLatencyControl(false);
+    double remaining = seconds;
+    while (remaining > 0.5 * timestep) {
+        const double steps = std::max(1.0, std::round(std::min(frame, remaining) / timestep));
+        const double dt = steps * timestep;
+        runFrame(h, dt);
+        remaining -= dt;
+
+        // Keep the synthesizer's input (a 1 s ring buffer that silently wraps
+        // around when full) small: drain the output so the renderer keeps
+        // consuming input, and wait for it if it falls behind. The renderer
+        // takes one chunk per input block and the latency is only updated at
+        // the end of a block, so close an (empty) block on every iteration.
+        for (;;) {
+            while (h->sim->readAudioOutput(static_cast<int>(discard.size()), discard.data()) > 0) {
+            }
+            if (h->sim->getSynthesizerInputLatency() < 0.25) break;
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+            std::lock_guard<std::mutex> lock(h->simMutex);
+            h->sim->endFrame();
+        }
+    }
+    h->sim->setLatencyControl(true);
+}
+
 int es_read_audio(es_handle *h, int16_t *buffer, int samples) {
     const int n = h->sim->readAudioOutput(samples, buffer);
     h->samplesRead += samples;

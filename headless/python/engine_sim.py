@@ -97,6 +97,7 @@ def _load():
         "es_start": (ctypes.c_int, [H]),
         "es_stop": (None, [H]),
         "es_update": (None, [H, ctypes.c_double]),
+        "es_simulate": (None, [H, ctypes.c_double]),
         "es_read_audio": (ctypes.c_int, [H, ctypes.POINTER(ctypes.c_int16), ctypes.c_int]),
         "es_audio_available": (ctypes.c_int, [H]),
         "es_set_throttle": (None, [H, ctypes.c_double]),
@@ -215,8 +216,14 @@ class EngineSim:
             pass
 
     def update(self, dt: float):
-        """Manual stepping, as an alternative to start()."""
+        """Manual stepping, as an alternative to start(). The simulated time
+        follows audio consumption (+-10%), see es_update in engine_sim_api.h."""
         self._lib.es_update(self._h, dt)
+
+    def simulate(self, seconds: float):
+        """Offline stepping: exactly `seconds` of simulated time, as fast as
+        possible, audio discarded. For tests and tuning; don't mix with start()."""
+        self._lib.es_simulate(self._h, seconds)
 
     # -- audio -------------------------------------------------------------
     def read_audio_into(self, buf) -> int:

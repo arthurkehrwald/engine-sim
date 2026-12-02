@@ -92,9 +92,20 @@ const char *es_last_error(void);
 int  es_start(es_handle *h);
 void es_stop(es_handle *h);
 
-/* Manual stepping alternative to es_start(): simulate `dt` seconds of
- * wall-clock time. Do not mix with es_start(). */
+/* Manual stepping alternative to es_start(): one simulation batch for `dt`
+ * seconds of wall-clock time. Like the background thread, the number of
+ * physics steps is adjusted by up to +-10% to keep the synthesizer at its
+ * target latency, so the simulated time is NOT exactly `dt`, and the
+ * simulation stops advancing when nobody reads audio. Do not mix with
+ * es_start(). */
 void es_update(es_handle *h, double dt);
+
+/* Offline stepping: simulate exactly `seconds` of simulated time (rounded to
+ * whole physics steps), as fast as the CPU allows, independent of audio
+ * consumption. Synthesized audio produced meanwhile is discarded, so the
+ * synthesizer's buffers can't overflow. For tests and tuning; do not mix with
+ * es_start(). */
+void es_simulate(es_handle *h, double seconds);
 
 /* Pull up to `samples` mono int16 samples @ 44100 Hz. The buffer is always
  * fully written (zero-padded); returns the number of real samples. */

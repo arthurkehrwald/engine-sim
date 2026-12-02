@@ -75,7 +75,10 @@ void Simulator::startFrame(double dt) {
     m_steps = (int)std::round((dt * m_simulationSpeed) / timestep);
 
     const double targetLatency = getSynthesizerInputLatencyTarget();
-    if (m_synthesizer.getLatency() < targetLatency) {
+    if (!m_latencyControl) {
+        /* void */
+    }
+    else if (m_synthesizer.getLatency() < targetLatency) {
         m_steps = static_cast<int>((m_steps + 1) * 1.1);
     }
     else if (m_synthesizer.getLatency() > targetLatency) {

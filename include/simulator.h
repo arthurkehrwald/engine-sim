@@ -71,6 +71,11 @@ public:
 
     int simulationSteps() const { return m_steps; }
 
+    // Off: startFrame() runs exactly round(dt / timestep) steps instead of
+    // speeding up or slowing down to keep the synthesizer at its target
+    // latency. For offline (faster than real time) simulation.
+    void setLatencyControl(bool enabled) { m_latencyControl = enabled; }
+
     virtual double getFilteredDynoTorque() const;
     virtual double getDynoPower() const;
     virtual double getAverageOutputSignal() const;
@@ -117,6 +122,7 @@ private:
     double m_filteredEngineSpeed;
 
     int m_steps;
+    bool m_latencyControl = true;
 };
 
 #endif /* ATG_ENGINE_SIM_SIMULATOR_H */
